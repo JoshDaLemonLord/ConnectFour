@@ -3,8 +3,8 @@ const COLS = 7;
 const TOKEN_SCALE = 1.15;
 const STORAGE_KEY = "connect4_saved_state_v1";
 const TOKEN_IMAGES = {
-  red: "images/Connect4Red.jpg",
-  yellow: "images/Connect4Blue.jpeg", // update if your yellow file has a different name/extension
+  red: "Images/Connect4Red.jpg",
+  yellow: "Images/Connect4Blue.jpeg",
 };
 
 const statusEl = document.getElementById("status");
@@ -42,13 +42,7 @@ function buildBoardHoles() {
 
 function saveGameState() {
   try {
-    const payload = {
-      board,
-      currentPlayer,
-      gameOver,
-      winningCells,
-      scores,
-    };
+    const payload = { board, currentPlayer, gameOver, winningCells, scores };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
     console.warn("Could not save game state to localStorage:", err);
@@ -61,7 +55,7 @@ function loadGameState() {
     if (!raw) return false;
 
     const saved = JSON.parse(raw);
-    if (!Array.isArray(saved.board) || saved.board.length !== ROWS) return false;
+    if (!Array.isArray(saved.board) || saved.board.length !== ROWS || saved.board.some((row) => !Array.isArray(row) || row.length !== COLS)) return false;
 
     board = saved.board;
     tokenElements = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
@@ -78,9 +72,7 @@ function loadGameState() {
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = board[r][c];
-        if (cell === "red" || cell === "yellow") {
-          placeTokenImage(r, c, cell, { animateDrop: false });
-        }
+        if (cell === "red" || cell === "yellow") placeTokenImage(r, c, cell, { animateDrop: false });
       }
     }
 
@@ -130,7 +122,7 @@ function renderColumnButtons() {
     btn.type = "button";
     btn.className = "col-btn";
     btn.textContent = `↓ ${col + 1}`;
-    btn.ariaLabel = `Drop in column ${col + 1}`;
+    btn.setAttribute("aria-label", `Drop in column ${col + 1}`);
     btn.onmouseenter = () => setHoveredColumn(col);
     btn.onmouseleave = () => setHoveredColumn(null);
     btn.onclick = () => handleColumnClick(col);
@@ -147,7 +139,7 @@ function refreshColumnButtons() {
 
 function setHoveredColumn(col) {
   const buttons = [...columnControlsEl.children];
-  buttons.forEach((b, i) => b.classList.toggle("is-active", i === col));
+  buttons.forEach((button, index) => button.classList.toggle("is-active", index === col));
 
   if (col === null || gameOver || board[0][col] !== null) {
     highlightEl.classList.remove("is-visible");
@@ -159,8 +151,8 @@ function setHoveredColumn(col) {
 }
 
 function highlightWinners(cells) {
-  cells.forEach(([r, c]) => {
-    const el = tokenElements[r]?.[c];
+  cells.forEach(([row, col]) => {
+    const el = tokenElements[row]?.[col];
     if (el) {
       el.classList.add("is-winner");
       el.style.transform = `translateY(0) scale(${TOKEN_SCALE * 1.06})`;
@@ -207,8 +199,8 @@ function updateScores() {
 }
 
 function findAvailableRow(col) {
-  for (let r = ROWS - 1; r >= 0; r--) {
-    if (!board[r][col]) return r;
+  for (let row = ROWS - 1; row >= 0; row--) {
+    if (!board[row][col]) return row;
   }
   return -1;
 }
@@ -225,7 +217,6 @@ function placeTokenImage(row, col, player, { animateDrop = true } = {}) {
     img.style.transform = `translateY(-120%) scale(${TOKEN_SCALE})`;
     tokensLayerEl.appendChild(img);
     tokenElements[row][col] = img;
-
     requestAnimationFrame(() => requestAnimationFrame(() => {
       img.style.transform = `translateY(0) scale(${TOKEN_SCALE})`;
     }));
@@ -237,8 +228,8 @@ function placeTokenImage(row, col, player, { animateDrop = true } = {}) {
 }
 
 function getWinningCells(row, col, player) {
-  const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
-  for (const [dr, dc] of dirs) {
+  const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (const [dr, dc] of directions) {
     const line = [[row, col]];
     for (const sign of [1, -1]) {
       let r = row + dr * sign;
@@ -259,27 +250,25 @@ function setStatus(text, player) {
   turnDotEl.className = `turn-dot${player ? ` is-${player}` : ""}`;
 }
 
-boardEl.onmousemove = (e) => {
+boardEl.onmousemove = (event) => {
   const rect = boardEl.getBoundingClientRect();
-  const col = Math.floor(((e.clientX - rect.left) / rect.width) * COLS);
+  const col = Math.floor(((event.clientX - rect.left) / rect.width) * COLS);
   setHoveredColumn(col >= 0 && col < COLS ? col : null);
 };
 boardEl.onmouseleave = () => setHoveredColumn(null);
-boardEl.onclick = (e) => {
+boardEl.onclick = (event) => {
   const rect = boardEl.getBoundingClientRect();
-  const col = Math.floor(((e.clientX - rect.left) / rect.width) * COLS);
+  const col = Math.floor(((event.clientX - rect.left) / rect.width) * COLS);
   if (col >= 0 && col < COLS) handleColumnClick(col);
 };
 
-document.onkeydown = (e) => {
-  if (e.key >= "1" && e.key <= "7") handleColumnClick(Number(e.key) - 1);
+document.onkeydown = (event) => {
+  if (event.key >= "1" && event.key <= "7") handleColumnClick(Number(event.key) - 1);
 };
 
-const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
+const capitalize = (value) => value[0].toUpperCase() + value.slice(1);
 
 resetBtnEl.onclick = initGame;
 resetScoreBtnEl.onclick = resetScores;
 buildBoardHoles();
-if (!loadGameState()) {
-  initGame();
-}
+if (!loadGameState()) initGame();
