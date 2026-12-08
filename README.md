@@ -1,78 +1,158 @@
 # Connect Four
 
-A browser-based Connect Four game built with vanilla JavaScript, HTML, and CSS. Play locally against another person or turn on the optional AI opponent.
+[![Play the game](https://img.shields.io/badge/Play-Live%20Demo-2563eb?style=for-the-badge)](https://joshdalemonlord.github.io/ConnectFour/)
+[![JavaScript](https://img.shields.io/badge/JavaScript-54.5%25-f7df1e?style=for-the-badge&logo=javascript&logoColor=000)](game.js)
+[![CSS](https://img.shields.io/badge/CSS-31.1%25-1572b6?style=for-the-badge&logo=css3&logoColor=fff)](style.css)
+[![HTML](https://img.shields.io/badge/HTML-14.4%25-e34f26?style=for-the-badge&logo=html5&logoColor=fff)](index.html)
 
-## Features
+A polished, browser-based implementation of **Connect Four**, built with vanilla JavaScript, HTML, and CSS. Challenge a friend locally or enable the built-in AI opponent for a quick solo game.
 
-- Classic 7-column, 6-row Connect Four board
-- Local two-player mode and an optional AI opponent that chooses a random legal move
-- Win detection for horizontal, vertical, and diagonal connections, plus draw detection
-- Scoreboard for red wins, yellow wins, and draws
-- Sound effects with an on/off toggle
-- Persistent game state and scores using browser `localStorage`
-- Responsive layout, animated pieces, and multiple input options
+## Live Demo
 
-## Play
+Play directly in your browser:
 
-Open [ConnectFour on GitHub Pages](https://joshdalemonlord.github.io/ConnectFour/) in a modern browser. You can also run the game locally as described below.
+**https://joshdalemonlord.github.io/ConnectFour/**
 
-## Run locally
+No installation or account is required.
 
-No build step or external dependencies are required.
+## Highlights
 
-1. Clone the repository:
+- Classic **7 × 6** Connect Four board
+- Local two-player gameplay
+- Optional random-move AI opponent
+- Horizontal, vertical, and diagonal win detection
+- Draw detection and winner highlighting
+- Persistent board state, settings, and scores
+- Animated falling pieces
+- Optional sound effects
+- Keyboard, mouse, and touch-friendly controls
+- Responsive interface for desktop and mobile devices
 
-   ```bash
-   git clone https://github.com/JoshDaLemonLord/ConnectFour.git
-   cd ConnectFour
-   ```
+## How to Play
 
-2. Open `index.html` in a browser. Alternatively, start a local web server:
+1. Red moves first unless a saved game determines the current turn.
+2. Choose a column to drop a piece into its lowest available space.
+3. Players alternate turns until a player connects four pieces or the board fills.
+4. Select **New Round** to start another game.
+5. The starting player alternates between rounds.
 
-   ```bash
-   python3 -m http.server 8000
-   ```
+### Controls
 
-3. Visit <http://localhost:8000>.
+| Control | Action |
+| --- | --- |
+| Column button | Drop a piece into a column |
+| Board click or tap | Select a column |
+| Keys `1`–`7` | Drop a piece in the matching column |
+| `AI: On / Off` | Toggle the Yellow AI opponent |
+| `Sound: On / Off` | Toggle game and interface sounds |
+| `New Round` | Start a new round |
+| `Reset Scores` | Clear the stored scoreboard |
 
-## How to play
+The AI is intentionally designed as a lightweight opponent: it randomly chooses from the available columns.
 
-- Red and Yellow take turns dropping a piece into a column. Pieces settle in the lowest open space.
-- Connect four pieces horizontally, vertically, or diagonally to win.
-- Choose a column with its arrow button, click or tap the board, or press a number key from **1** to **7**.
-- Select **New Round** to start another game. The starting player alternates between rounds.
-- Turn on **AI** to have the computer play as Yellow. The AI selects a random available column.
-- Use **Sound** to toggle sound effects and **Reset Scores** to clear the scoreboard.
+## Run Locally
 
-The current board, settings, and scores are saved in the browser. Clearing site data or using a different browser/device will remove or not share that saved state.
+### Requirements
 
-## Project structure
+- A modern web browser
+- A local HTTP server (recommended) or direct access to `index.html`
+
+No package manager, build tool, or runtime installation is required.
+
+### Option 1: Open directly
+
+```bash
+git clone https://github.com/JoshDaLemonLord/ConnectFour.git
+cd ConnectFour
+```
+
+Open `index.html` in your browser.
+
+### Option 2: Use a local server
+
+```bash
+cd ConnectFour
+python3 -m http.server 8000
+```
+
+Then visit:
+
+**http://localhost:8000**
+
+Using a local server is recommended because it provides a browser environment similar to GitHub Pages.
+
+## Data Persistence
+
+The game uses the browser's `localStorage` API to save:
+
+- The current board
+- The active player
+- The starting player
+- Completed game state
+- Red, Yellow, and draw scores
+- AI and sound preferences
+
+Saved state is local to the browser and origin. Clearing browser site data or switching devices will reset or prevent access to the saved game.
+
+## Project Structure
 
 ```text
 ConnectFour/
+├── .vscode/
+│   └── launch.json
 ├── Images/
 │   ├── Connect4Red.jpg
 │   └── Connect4Blue.jpeg
-├── game.js
-├── index.html
-├── README.md
-└── style.css
+├── game.js          # Game logic, AI, scoring, audio, and persistence
+├── index.html       # Application markup and controls
+├── style.css        # Responsive visual design and animations
+└── README.md
 ```
 
-## Technologies
+## Technology Stack
 
-- JavaScript — 54.5%
-- CSS — 31.1%
-- HTML — 14.4%
+| Technology | Share | Purpose |
+| --- | ---: | --- |
+| JavaScript | 54.5% | Game logic and browser interactions |
+| CSS | 31.1% | Layout, styling, and transitions |
+| HTML | 14.4% | Structure and accessible controls |
+
+The project uses only browser-native APIs and has no third-party dependencies.
+
+## Development Notes
+
+- Board dimensions are centralized in `game.js`.
+- Wins are detected in four directions: horizontal, vertical, and both diagonals.
+- The game remains playable in reduced-width and touch-oriented layouts.
+- State validation prevents malformed saved data from breaking the game.
+- Audio is generated with the Web Audio API and does not require audio files.
 
 ## Contributing
 
-Contributions are welcome. Fork the repository, create a feature branch, make your changes, and open a pull request.
+Contributions, bug reports, and feature suggestions are welcome.
+
+1. Fork the repository.
+2. Create a focused feature branch:
+
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+
+3. Make and test your changes.
+4. Commit with a descriptive message:
+
+   ```bash
+   git commit -m "Add your feature description"
+   ```
+
+5. Push your branch and open a pull request.
+
+Please keep changes scoped, preserve the existing vanilla-JavaScript approach, and test the game at both desktop and mobile widths.
 
 ## License
 
-No license is currently specified. Please contact the repository owner before reusing or distributing this project's code.
+No license has been added to this repository. All rights are retained by the repository owner unless an open-source license is explicitly selected.
 
 ## Author
 
-[JoshDaLemonLord](https://github.com/JoshDaLemonLord)
+Created and maintained by [JoshDaLemonLord](https://github.com/JoshDaLemonLord).
