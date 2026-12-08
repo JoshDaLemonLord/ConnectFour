@@ -26,7 +26,7 @@
         <strong id="draws" class="score-num">0</strong>
       </div>
       <div class="score-box yellow-score">
-        <span class="score-label">Yellow</span>
+        <span id="yellow-label" class="score-label">Yellow</span>
         <strong id="yellow-wins" class="score-num">0</strong>
       </div>
     </section>
@@ -55,6 +55,8 @@
 
     <footer class="bottom-bar">
       <button id="reset-btn" class="reset-btn" type="button">New Round</button>
+      <button id="ai-toggle-btn" class="toggle-btn" type="button" aria-pressed="false">AI: Off</button>
+      <button id="sound-toggle-btn" class="toggle-btn is-active-toggle" type="button" aria-pressed="true">Sound: On</button>
       <button id="reset-score-btn" class="secondary-btn" type="button">Reset Scores</button>
     </footer>
   </main>

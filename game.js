@@ -1,7 +1,8 @@
 const ROWS = 6;
 const COLS = 7;
 const TOKEN_SCALE = 1.15;
-const STORAGE_KEY = "connect4_saved_state_v1";
+const AI_PLAYER = "yellow";
+const STORAGE_KEY = "connect4_saved_state_v2";
 const TOKEN_IMAGES = {
   red: "Images/Connect4Red.jpg",
   yellow: "Images/Connect4Blue.jpeg",
@@ -13,18 +14,94 @@ const boardEl = document.getElementById("board-container");
 const tokensLayerEl = document.getElementById("tokens-layer");
 const columnControlsEl = document.getElementById("column-controls");
 const resetBtnEl = document.getElementById("reset-btn");
+const aiToggleBtnEl = document.getElementById("ai-toggle-btn");
+const soundToggleBtnEl = document.getElementById("sound-toggle-btn");
 const resetScoreBtnEl = document.getElementById("reset-score-btn");
 const slotMaskEl = document.getElementById("slot-holes");
 const redWinsEl = document.getElementById("red-wins");
 const yellowWinsEl = document.getElementById("yellow-wins");
+const yellowLabelEl = document.getElementById("yellow-label");
 const drawsEl = document.getElementById("draws");
 
 const highlightEl = document.createElement("div");
 highlightEl.className = "col-highlight";
 boardEl.prepend(highlightEl);
 
-let board, tokenElements, currentPlayer, gameOver, winningCells;
+let board, tokenElements, currentPlayer, startingPlayer, gameOver, winningCells;
+let aiEnabled = false;
+let soundEnabled = true;
+let aiTimeoutId = null;
+let audioCtx = null;
 let scores = { red: 0, yellow: 0, draws: 0 };
+
+function getAudioContext() {
+  if (!soundEnabled) return null;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  if (!audioCtx) audioCtx = new AudioContextClass();
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playTone(freq, duration, { type = "sine", gainPeak = 0.12, delay = 0, endFreq = null } = {}) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  if (endFreq !== null) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+  }
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playDropSound(player) {
+  const baseFreq = player === "red" ? 290 : 240;
+  playTone(baseFreq, 0.11, { type: "triangle", gainPeak: 0.14, endFreq: baseFreq * 0.58 });
+  playTone(baseFreq * 2.1, 0.045, { type: "sine", gainPeak: 0.05, delay: 0.06, endFreq: baseFreq * 1.4 });
+}
+
+function playWinSound() {
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((freq, idx) => {
+    playTone(freq, 0.22, { type: "triangle", gainPeak: 0.12, delay: idx * 0.085 });
+  });
+}
+
+function playDrawSound() {
+  playTone(392.0, 0.16, { type: "sine", gainPeak: 0.1, delay: 0 });
+  playTone(349.23, 0.22, { type: "sine", gainPeak: 0.1, delay: 0.14 });
+}
+
+function playUiClickSound(active = true) {
+  playTone(active ? 580 : 420, 0.06, { type: "sine", gainPeak: 0.06, endFreq: active ? 720 : 340 });
+}
+
+function clearPendingAiMove() {
+  if (aiTimeoutId !== null) {
+    clearTimeout(aiTimeoutId);
+    aiTimeoutId = null;
+  }
+}
+
+function isAiTurn() {
+  return aiEnabled && !gameOver && currentPlayer === AI_PLAYER;
+}
 
 function buildBoardHoles() {
   const cellW = 700 / COLS;
@@ -42,7 +119,16 @@ function buildBoardHoles() {
 
 function saveGameState() {
   try {
-    const payload = { board, currentPlayer, gameOver, winningCells, scores };
+    const payload = {
+      board,
+      currentPlayer,
+      startingPlayer,
+      gameOver,
+      winningCells,
+      aiEnabled,
+      soundEnabled,
+      scores,
+    };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
     console.warn("Could not save game state to localStorage:", err);
@@ -59,9 +145,12 @@ function loadGameState() {
 
     board = saved.board;
     tokenElements = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    startingPlayer = saved.startingPlayer === "yellow" ? "yellow" : "red";
     currentPlayer = saved.currentPlayer === "yellow" ? "yellow" : "red";
     gameOver = Boolean(saved.gameOver);
     winningCells = Array.isArray(saved.winningCells) ? saved.winningCells : [];
+    aiEnabled = Boolean(saved.aiEnabled);
+    soundEnabled = saved.soundEnabled !== undefined ? Boolean(saved.soundEnabled) : true;
     scores = {
       red: Number(saved.scores?.red) || 0,
       yellow: Number(saved.scores?.yellow) || 0,
@@ -76,18 +165,23 @@ function loadGameState() {
       }
     }
 
+    syncToggleButtons();
+    updateScores();
+
     if (gameOver && winningCells.length >= 4) {
+      const [wRow, wCol] = winningCells[0];
+      const winner = board[wRow]?.[wCol] || currentPlayer;
       highlightWinners(winningCells);
-      setStatus(`${capitalize(currentPlayer)} Wins!`, currentPlayer);
+      setStatus(`${getPlayerName(winner)} Wins!`, winner);
     } else if (gameOver) {
       setStatus("Draw Game", null);
     } else {
-      setStatus(`${capitalize(currentPlayer)}'s Turn`, currentPlayer);
+      setStatus(`${getPlayerName(currentPlayer)}'s Turn`, currentPlayer);
     }
 
-    updateScores();
     renderColumnButtons();
     setHoveredColumn(null);
+    scheduleAiMoveIfNeeded();
     return true;
   } catch (err) {
     console.warn("Could not load saved game state:", err);
@@ -95,23 +189,70 @@ function loadGameState() {
   }
 }
 
-function initGame() {
+function initGame({ alternateStarter = false } = {}) {
+  clearPendingAiMove();
+  if (!startingPlayer) startingPlayer = "red";
+  if (alternateStarter) {
+    startingPlayer = startingPlayer === "red" ? "yellow" : "red";
+  }
+
   board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
   tokenElements = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
-  currentPlayer = "red";
+  currentPlayer = startingPlayer;
   gameOver = false;
   winningCells = [];
   tokensLayerEl.innerHTML = "";
+
+  syncToggleButtons();
   updateScores();
-  setStatus(`${capitalize(currentPlayer)}'s Turn`, currentPlayer);
+  setStatus(`${getPlayerName(currentPlayer)}'s Turn`, currentPlayer);
   renderColumnButtons();
   setHoveredColumn(null);
   saveGameState();
+  scheduleAiMoveIfNeeded();
 }
 
 function resetScores() {
   scores = { red: 0, yellow: 0, draws: 0 };
   updateScores();
+  saveGameState();
+}
+
+function syncToggleButtons() {
+  aiToggleBtnEl.textContent = aiEnabled ? "AI: On" : "AI: Off";
+  aiToggleBtnEl.setAttribute("aria-pressed", String(aiEnabled));
+  aiToggleBtnEl.classList.toggle("is-active-toggle", aiEnabled);
+
+  soundToggleBtnEl.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+  soundToggleBtnEl.setAttribute("aria-pressed", String(soundEnabled));
+  soundToggleBtnEl.classList.toggle("is-active-toggle", soundEnabled);
+
+  yellowLabelEl.textContent = aiEnabled ? "Yellow (AI)" : "Yellow";
+  boardEl.classList.toggle("is-locked", isAiTurn());
+}
+
+function toggleAiMode() {
+  aiEnabled = !aiEnabled;
+  playUiClickSound(aiEnabled);
+  clearPendingAiMove();
+  syncToggleButtons();
+
+  if (!gameOver) {
+    setStatus(`${getPlayerName(currentPlayer)}'s Turn`, currentPlayer);
+  }
+  refreshColumnButtons();
+  setHoveredColumn(null);
+  saveGameState();
+  scheduleAiMoveIfNeeded();
+}
+
+function toggleSoundMode() {
+  const nextState = !soundEnabled;
+  soundEnabled = nextState;
+  if (soundEnabled) {
+    playUiClickSound(true);
+  }
+  syncToggleButtons();
   saveGameState();
 }
 
@@ -125,15 +266,16 @@ function renderColumnButtons() {
     btn.setAttribute("aria-label", `Drop in column ${col + 1}`);
     btn.onmouseenter = () => setHoveredColumn(col);
     btn.onmouseleave = () => setHoveredColumn(null);
-    btn.onclick = () => handleColumnClick(col);
+    btn.onclick = () => handleColumnClick(col, { fromHuman: true });
     columnControlsEl.appendChild(btn);
   }
   refreshColumnButtons();
 }
 
 function refreshColumnButtons() {
+  const locked = isAiTurn();
   [...columnControlsEl.children].forEach((btn, col) => {
-    btn.disabled = gameOver || board[0][col] !== null;
+    btn.disabled = gameOver || locked || board[0][col] !== null;
   });
 }
 
@@ -141,7 +283,7 @@ function setHoveredColumn(col) {
   const buttons = [...columnControlsEl.children];
   buttons.forEach((button, index) => button.classList.toggle("is-active", index === col));
 
-  if (col === null || gameOver || board[0][col] !== null) {
+  if (col === null || gameOver || isAiTurn() || board[0][col] !== null) {
     highlightEl.classList.remove("is-visible");
     return;
   }
@@ -160,36 +302,73 @@ function highlightWinners(cells) {
   });
 }
 
-function handleColumnClick(col) {
+// Deliberately terrible AI: picks a random valid column with zero strategy.
+function pickTerribleAiMove() {
+  const availableCols = [];
+  for (let col = 0; col < COLS; col++) {
+    if (findAvailableRow(col) !== -1) availableCols.push(col);
+  }
+  if (availableCols.length === 0) return -1;
+  const randomIndex = Math.floor(Math.random() * availableCols.length);
+  return availableCols[randomIndex];
+}
+
+function scheduleAiMoveIfNeeded() {
+  clearPendingAiMove();
+  if (!isAiTurn()) return;
+
+  boardEl.classList.add("is-locked");
+  refreshColumnButtons();
+  setHoveredColumn(null);
+
+  aiTimeoutId = setTimeout(() => {
+    aiTimeoutId = null;
+    if (!isAiTurn()) return;
+    const aiCol = pickTerribleAiMove();
+    if (aiCol !== -1) {
+      handleColumnClick(aiCol, { fromHuman: false });
+    }
+  }, 380);
+}
+
+function handleColumnClick(col, { fromHuman = true } = {}) {
   if (gameOver) return;
+  if (fromHuman && isAiTurn()) return;
+
   const row = findAvailableRow(col);
   if (row === -1) return;
 
-  board[row][col] = currentPlayer;
-  placeTokenImage(row, col, currentPlayer, { animateDrop: true });
+  const movingPlayer = currentPlayer;
+  board[row][col] = movingPlayer;
+  placeTokenImage(row, col, movingPlayer, { animateDrop: true });
+  playDropSound(movingPlayer);
 
-  const winners = getWinningCells(row, col, currentPlayer);
+  const winners = getWinningCells(row, col, movingPlayer);
   if (winners.length >= 4) {
     gameOver = true;
     winningCells = winners;
-    scores[currentPlayer]++;
+    scores[movingPlayer]++;
     updateScores();
     highlightWinners(winners);
-    setStatus(`${capitalize(currentPlayer)} Wins!`, currentPlayer);
+    setStatus(`${getPlayerName(movingPlayer)} Wins!`, movingPlayer);
+    playWinSound();
   } else if (board[0].every((cell) => cell !== null)) {
     gameOver = true;
     winningCells = [];
     scores.draws++;
     updateScores();
     setStatus("Draw Game", null);
+    playDrawSound();
   } else {
-    currentPlayer = currentPlayer === "red" ? "yellow" : "red";
-    setStatus(`${capitalize(currentPlayer)}'s Turn`, currentPlayer);
+    currentPlayer = movingPlayer === "red" ? "yellow" : "red";
+    setStatus(`${getPlayerName(currentPlayer)}'s Turn`, currentPlayer);
   }
 
+  syncToggleButtons();
   refreshColumnButtons();
-  setHoveredColumn(col);
+  setHoveredColumn(fromHuman ? col : null);
   saveGameState();
+  scheduleAiMoveIfNeeded();
 }
 
 function updateScores() {
@@ -251,24 +430,35 @@ function setStatus(text, player) {
 }
 
 boardEl.onmousemove = (event) => {
+  if (isAiTurn()) {
+    setHoveredColumn(null);
+    return;
+  }
   const rect = boardEl.getBoundingClientRect();
   const col = Math.floor(((event.clientX - rect.left) / rect.width) * COLS);
   setHoveredColumn(col >= 0 && col < COLS ? col : null);
 };
 boardEl.onmouseleave = () => setHoveredColumn(null);
 boardEl.onclick = (event) => {
+  if (isAiTurn()) return;
   const rect = boardEl.getBoundingClientRect();
   const col = Math.floor(((event.clientX - rect.left) / rect.width) * COLS);
-  if (col >= 0 && col < COLS) handleColumnClick(col);
+  if (col >= 0 && col < COLS) handleColumnClick(col, { fromHuman: true });
 };
 
 document.onkeydown = (event) => {
-  if (event.key >= "1" && event.key <= "7") handleColumnClick(Number(event.key) - 1);
+  if (event.key >= "1" && event.key <= "7") {
+    handleColumnClick(Number(event.key) - 1, { fromHuman: true });
+  }
 };
 
 const capitalize = (value) => value[0].toUpperCase() + value.slice(1);
+const getPlayerName = (player) => (player === AI_PLAYER && aiEnabled ? "Yellow (AI)" : capitalize(player));
 
-resetBtnEl.onclick = initGame;
+resetBtnEl.onclick = () => initGame({ alternateStarter: true });
+aiToggleBtnEl.onclick = toggleAiMode;
+soundToggleBtnEl.onclick = toggleSoundMode;
 resetScoreBtnEl.onclick = resetScores;
+
 buildBoardHoles();
-if (!loadGameState()) initGame();
+if (!loadGameState()) initGame({ alternateStarter: false });
