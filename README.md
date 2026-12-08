@@ -1,87 +1,77 @@
 # Connect Four
 
-A browser-based implementation of the classic Connect Four game, built with JavaScript, CSS, and HTML.
-
-## Overview
-
-This project lets two players take turns dropping pieces into a seven-column board. The first player to connect four pieces horizontally, vertically, or diagonally wins.
+A browser-based Connect Four game built with vanilla JavaScript, HTML, and CSS. Play locally against another person or turn on the optional AI opponent.
 
 ## Features
 
-- Interactive seven-column game board
-- Two-player local gameplay
-- Win detection for horizontal, vertical, and diagonal connections
-- Responsive interface for desktop and mobile browsers
-- Clean styling with HTML and CSS
+- Classic 7-column, 6-row Connect Four board
+- Local two-player mode and an optional AI opponent that chooses a random legal move
+- Win detection for horizontal, vertical, and diagonal connections, plus draw detection
+- Scoreboard for red wins, yellow wins, and draws
+- Sound effects with an on/off toggle
+- Persistent game state and scores using browser `localStorage`
+- Responsive layout, animated pieces, and multiple input options
 
-## Technologies
+## Play
 
-- JavaScript — 55%
-- CSS — 30.6%
-- HTML — 14.4%
+Open [ConnectFour on GitHub Pages](https://joshdalemonlord.github.io/ConnectFour/) in a modern browser. You can also run the game locally as described below.
 
-## Getting Started
+## Run locally
 
-### Play locally
+No build step or external dependencies are required.
 
 1. Clone the repository:
 
-```bash
-git clone https://github.com/JoshDaLemonLord/ConnectFour.git
-```
+   ```bash
+   git clone https://github.com/JoshDaLemonLord/ConnectFour.git
+   cd ConnectFour
+   ```
 
-2. Open `index.html` in a web browser.
+2. Open `index.html` in a browser. Alternatively, start a local web server:
 
-Alternatively, use a local development server:
+   ```bash
+   python3 -m http.server 8000
+   ```
 
-```bash
-cd ConnectFour
-python3 -m http.server 8000
-```
+3. Visit <http://localhost:8000>.
 
-Then visit `http://localhost:8000`.
+## How to play
 
-## How to Play
+- Red and Yellow take turns dropping a piece into a column. Pieces settle in the lowest open space.
+- Connect four pieces horizontally, vertically, or diagonally to win.
+- Choose a column with its arrow button, click or tap the board, or press a number key from **1** to **7**.
+- Select **New Round** to start another game. The starting player alternates between rounds.
+- Turn on **AI** to have the computer play as Yellow. The AI selects a random available column.
+- Use **Sound** to toggle sound effects and **Reset Scores** to clear the scoreboard.
 
-1. Player One places a piece in one of the available columns.
-2. Player Two takes the next turn.
-3. Pieces fall to the lowest available position in the selected column.
-4. The first player to align four pieces wins.
-5. Restart the game to play again.
+The current board, settings, and scores are saved in the browser. Clearing site data or using a different browser/device will remove or not share that saved state.
 
-## Project Structure
+## Project structure
 
 ```text
 ConnectFour/
+├── Images/
+│   ├── Connect4Red.jpg
+│   └── Connect4Blue.jpeg
+├── game.js
 ├── index.html
-├── styles.css
-└── script.js
+├── README.md
+└── style.css
 ```
 
-> File names may vary; update this section if the repository structure differs.
+## Technologies
+
+- JavaScript — 54.5%
+- CSS — 31.1%
+- HTML — 14.4%
 
 ## Contributing
 
-Contributions are welcome.
-
-1. Fork the repository.
-2. Create a feature branch:
-
-```bash
-git checkout -b feature/new-feature
-```
-
-3. Commit your changes:
-
-```bash
-git commit -m "Add new feature"
-```
-
-4. Push the branch and open a pull request.
+Contributions are welcome. Fork the repository, create a feature branch, make your changes, and open a pull request.
 
 ## License
 
-No license has been specified for this repository. All rights may be retained by the repository owner unless a license is added.
+No license is currently specified. Please contact the repository owner before reusing or distributing this project's code.
 
 ## Author
 
