@@ -302,13 +302,68 @@ function highlightWinners(cells) {
   });
 }
 
-// Deliberately terrible AI: picks a random valid column with zero strategy.
+// Checks if "red" has 3-in-a-row horizontally with an immediately playable 4th spot.
+function findHorizontalThreatBlocks(threatPlayer = "red") {
+  const blockingCols = new Set();
+
+  for (let row = 0; row < ROWS; row++) {
+    for (let startCol = 0; startCol <= COLS - 4; startCol++) {
+      const windowCoords = [
+        [row, startCol],
+        [row, startCol + 1],
+        [row, startCol + 2],
+        [row, startCol + 3],
+      ];
+
+      let threatCount = 0;
+      let emptyCoord = null;
+      let blockedByOther = false;
+
+      for (const [r, c] of windowCoords) {
+        const cell = board[r][c];
+        if (cell === threatPlayer) {
+          threatCount++;
+        } else if (cell === null) {
+          if (emptyCoord !== null) {
+            blockedByOther = true;
+            break;
+          }
+          emptyCoord = [r, c];
+        } else {
+          blockedByOther = true;
+          break;
+        }
+      }
+
+      if (!blockedByOther && threatCount === 3 && emptyCoord) {
+        const [targetRow, targetCol] = emptyCoord;
+        if (findAvailableRow(targetCol) === targetRow) {
+          blockingCols.add(targetCol);
+        }
+      }
+    }
+  }
+
+  return [...blockingCols];
+}
+
+// Deliberately terrible AI overall, but specifically blocks horizontal 4-in-a-row threats.
 function pickTerribleAiMove() {
   const availableCols = [];
   for (let col = 0; col < COLS; col++) {
     if (findAvailableRow(col) !== -1) availableCols.push(col);
   }
   if (availableCols.length === 0) return -1;
+
+  const horizontalBlocks = findHorizontalThreatBlocks("red").filter((col) =>
+    availableCols.includes(col)
+  );
+
+  if (horizontalBlocks.length > 0) {
+    const pickIndex = Math.floor(Math.random() * horizontalBlocks.length);
+    return horizontalBlocks[pickIndex];
+  }
+
   const randomIndex = Math.floor(Math.random() * availableCols.length);
   return availableCols[randomIndex];
 }
