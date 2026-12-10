@@ -304,7 +304,7 @@ function highlightWinners(cells) {
   });
 }
 
-// Horizontal and vertical 4-cell windows only (diagonals excluded from minimax evaluation).
+// Horizontal and vertical 4-cell windows only (diagonals intentionally ignored).
 function getStraightWindows() {
   const windows = [];
 
@@ -346,6 +346,57 @@ function hasStraightFour(player) {
 
 function isBoardFull() {
   return board[0].every((cell) => cell !== null);
+}
+
+// Step 1: Look for an immediate horizontal or vertical win for the bot.
+function findImmediateStraightWin(player = AI_PLAYER) {
+  for (let col = 0; col < COLS; col++) {
+    const row = findAvailableRow(col);
+    if (row === -1) continue;
+
+    board[row][col] = player;
+    const wins = hasStraightFour(player);
+    board[row][col] = null;
+
+    if (wins) return col;
+  }
+  return -1;
+}
+
+// Step 2: If no immediate win exists, find columns that block human horizontal/vertical 3-in-a-row threats.
+function findImmediateStraightBlocks(threatPlayer = HUMAN_PLAYER) {
+  const blockingCols = new Set();
+
+  for (const windowCoords of STRAIGHT_WINDOWS) {
+    let threatCount = 0;
+    let emptyCoord = null;
+    let blocked = false;
+
+    for (const [r, c] of windowCoords) {
+      const cell = board[r][c];
+      if (cell === threatPlayer) {
+        threatCount++;
+      } else if (cell === null) {
+        if (emptyCoord !== null) {
+          blocked = true;
+          break;
+        }
+        emptyCoord = [r, c];
+      } else {
+        blocked = true;
+        break;
+      }
+    }
+
+    if (!blocked && threatCount === 3 && emptyCoord) {
+      const [targetRow, targetCol] = emptyCoord;
+      if (findAvailableRow(targetCol) === targetRow) {
+        blockingCols.add(targetCol);
+      }
+    }
+  }
+
+  return [...blockingCols];
 }
 
 function scoreStraightWindow(windowCoords) {
@@ -439,6 +490,17 @@ function pickStraightMinimaxMove() {
   const availableCols = getOrderedAvailableColumns();
   if (availableCols.length === 0) return -1;
 
+  // 1. Check for an immediate win first.
+  const winningCol = findImmediateStraightWin(AI_PLAYER);
+  if (winningCol !== -1) return winningCol;
+
+  // 2. If no win is available, block immediate human straight threats.
+  const blockingCols = findImmediateStraightBlocks(HUMAN_PLAYER).filter((col) =>
+    availableCols.includes(col)
+  );
+  if (blockingCols.length > 0) return blockingCols[0];
+
+  // 3. Otherwise use straight-line minimax (diagonals excluded).
   const { col } = minimaxStraight(MINIMAX_DEPTH, -Infinity, Infinity, true);
   return col !== -1 ? col : availableCols[0];
 }
