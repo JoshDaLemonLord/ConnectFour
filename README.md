@@ -1,9 +1,9 @@
 # Connect Four
 
 [![Play the game](https://img.shields.io/badge/Play-Live%20Demo-2563eb?style=for-the-badge)](https://joshdalemonlord.github.io/ConnectFour/)
-[![JavaScript](https://img.shields.io/badge/JavaScript-54.5%25-f7df1e?style=for-the-badge&logo=javascript&logoColor=000)](game.js)
-[![CSS](https://img.shields.io/badge/CSS-31.1%25-1572b6?style=for-the-badge&logo=css3&logoColor=fff)](style.css)
-[![HTML](https://img.shields.io/badge/HTML-14.4%25-e34f26?style=for-the-badge&logo=html5&logoColor=fff)](index.html)
+[![JavaScript](https://img.shields.io/badge/JavaScript-64.7%25-f7df1e?style=for-the-badge&logo=javascript&logoColor=000)](game.js)
+[![CSS](https://img.shields.io/badge/CSS-23.9%25-1572b6?style=for-the-badge&logo=css3&logoColor=fff)](style.css)
+[![HTML](https://img.shields.io/badge/HTML-11.4%25-e34f26?style=for-the-badge&logo=html5&logoColor=fff)](index.html)
 
 A polished, browser-based implementation of **Connect Four**, built with vanilla JavaScript, HTML, and CSS. Challenge a friend locally or enable the built-in AI opponent for a quick solo game.
 
@@ -113,9 +113,9 @@ ConnectFour/
 
 | Technology | Share | Purpose |
 | --- | ---: | --- |
-| JavaScript | 54.5% | Game logic and browser interactions |
-| CSS | 31.1% | Layout, styling, and transitions |
-| HTML | 14.4% | Structure and accessible controls |
+| JavaScript | 64.7% | Game logic and browser interactions |
+| CSS | 23.9% | Layout, styling, and transitions |
+| HTML | 11.4% | Structure and accessible controls |
 
 The project uses only browser-native APIs and has no third-party dependencies.
 
