@@ -3,12 +3,17 @@ const COLS = 7;
 const TOKEN_SCALE = 1.15;
 const AI_PLAYER = "yellow";
 const HUMAN_PLAYER = "red";
-const MINIMAX_DEPTH = 5;
-const STORAGE_KEY = "connect4_saved_state_v2";
+const STORAGE_KEY = "connect4_parlor_state_v3";
 const TOKEN_IMAGES = {
   red: "Images/Connect4Red.jpg",
   yellow: "Images/Connect4Blue.jpeg",
 };
+
+const AI_LEVELS = [
+  { label: "Casual", depth: 3 },
+  { label: "Tactical", depth: 5 },
+  { label: "Master", depth: 6 },
+];
 
 const statusEl = document.getElementById("status");
 const turnDotEl = document.getElementById("turn-dot");
@@ -17,6 +22,7 @@ const tokensLayerEl = document.getElementById("tokens-layer");
 const columnControlsEl = document.getElementById("column-controls");
 const resetBtnEl = document.getElementById("reset-btn");
 const aiToggleBtnEl = document.getElementById("ai-toggle-btn");
+const aiLevelBtnEl = document.getElementById("ai-level-btn");
 const soundToggleBtnEl = document.getElementById("sound-toggle-btn");
 const resetScoreBtnEl = document.getElementById("reset-score-btn");
 const slotMaskEl = document.getElementById("slot-holes");
@@ -31,6 +37,7 @@ boardEl.prepend(highlightEl);
 
 let board, tokenElements, currentPlayer, startingPlayer, gameOver, winningCells;
 let aiEnabled = false;
+let aiLevelIndex = 1; // Default: Tactical (depth 5)
 let soundEnabled = true;
 let aiTimeoutId = null;
 let audioCtx = null;
@@ -128,6 +135,7 @@ function saveGameState() {
       gameOver,
       winningCells,
       aiEnabled,
+      aiLevelIndex,
       soundEnabled,
       scores,
     };
@@ -152,6 +160,10 @@ function loadGameState() {
     gameOver = Boolean(saved.gameOver);
     winningCells = Array.isArray(saved.winningCells) ? saved.winningCells : [];
     aiEnabled = Boolean(saved.aiEnabled);
+    aiLevelIndex =
+      Number.isInteger(saved.aiLevelIndex) && saved.aiLevelIndex >= 0 && saved.aiLevelIndex < AI_LEVELS.length
+        ? saved.aiLevelIndex
+        : 1;
     soundEnabled = saved.soundEnabled !== undefined ? Boolean(saved.soundEnabled) : true;
     scores = {
       red: Number(saved.scores?.red) || 0,
@@ -225,11 +237,15 @@ function syncToggleButtons() {
   aiToggleBtnEl.setAttribute("aria-pressed", String(aiEnabled));
   aiToggleBtnEl.classList.toggle("is-active-toggle", aiEnabled);
 
+  const currentLevel = AI_LEVELS[aiLevelIndex];
+  aiLevelBtnEl.textContent = `AI: ${currentLevel.label}`;
+  aiLevelBtnEl.classList.toggle("is-active-toggle", aiEnabled);
+
   soundToggleBtnEl.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
   soundToggleBtnEl.setAttribute("aria-pressed", String(soundEnabled));
   soundToggleBtnEl.classList.toggle("is-active-toggle", soundEnabled);
 
-  yellowLabelEl.textContent = aiEnabled ? "Yellow (AI)" : "Yellow";
+  yellowLabelEl.textContent = aiEnabled ? `Yellow (${currentLevel.label})` : "Yellow";
   boardEl.classList.toggle("is-locked", isAiTurn());
 }
 
@@ -246,6 +262,16 @@ function toggleAiMode() {
   setHoveredColumn(null);
   saveGameState();
   scheduleAiMoveIfNeeded();
+}
+
+function cycleAiLevel() {
+  aiLevelIndex = (aiLevelIndex + 1) % AI_LEVELS.length;
+  playUiClickSound(true);
+  syncToggleButtons();
+  if (!gameOver) {
+    setStatus(`${getPlayerName(currentPlayer)}'s Turn`, currentPlayer);
+  }
+  saveGameState();
 }
 
 function toggleSoundMode() {
@@ -304,28 +330,54 @@ function highlightWinners(cells) {
   });
 }
 
-// Horizontal and vertical 4-cell windows only (diagonals intentionally ignored).
-function getStraightWindows() {
+// All 4-cell windows: horizontal, vertical, down-right diagonal, and up-right diagonal.
+function getAllFourWindows() {
   const windows = [];
 
+  // Horizontal
   for (let row = 0; row < ROWS; row++) {
-    for (let startCol = 0; startCol <= COLS - 4; startCol++) {
+    for (let col = 0; col <= COLS - 4; col++) {
       windows.push([
-        [row, startCol],
-        [row, startCol + 1],
-        [row, startCol + 2],
-        [row, startCol + 3],
+        [row, col],
+        [row, col + 1],
+        [row, col + 2],
+        [row, col + 3],
       ]);
     }
   }
 
-  for (let startRow = 0; startRow <= ROWS - 4; startRow++) {
+  // Vertical
+  for (let row = 0; row <= ROWS - 4; row++) {
     for (let col = 0; col < COLS; col++) {
       windows.push([
-        [startRow, col],
-        [startRow + 1, col],
-        [startRow + 2, col],
-        [startRow + 3, col],
+        [row, col],
+        [row + 1, col],
+        [row + 2, col],
+        [row + 3, col],
+      ]);
+    }
+  }
+
+  // Diagonal down-right (\)
+  for (let row = 0; row <= ROWS - 4; row++) {
+    for (let col = 0; col <= COLS - 4; col++) {
+      windows.push([
+        [row, col],
+        [row + 1, col + 1],
+        [row + 2, col + 2],
+        [row + 3, col + 3],
+      ]);
+    }
+  }
+
+  // Diagonal up-right (/)
+  for (let row = 3; row < ROWS; row++) {
+    for (let col = 0; col <= COLS - 4; col++) {
+      windows.push([
+        [row, col],
+        [row - 1, col + 1],
+        [row - 2, col + 2],
+        [row - 3, col + 3],
       ]);
     }
   }
@@ -333,10 +385,10 @@ function getStraightWindows() {
   return windows;
 }
 
-const STRAIGHT_WINDOWS = getStraightWindows();
+const ALL_FOUR_WINDOWS = getAllFourWindows();
 
-function hasStraightFour(player) {
-  for (const windowCoords of STRAIGHT_WINDOWS) {
+function hasFourInRow(player) {
+  for (const windowCoords of ALL_FOUR_WINDOWS) {
     if (windowCoords.every(([r, c]) => board[r][c] === player)) {
       return true;
     }
@@ -348,58 +400,19 @@ function isBoardFull() {
   return board[0].every((cell) => cell !== null);
 }
 
-// Step 1: Look for an immediate horizontal or vertical win for the bot.
-function findImmediateStraightWin(player = AI_PLAYER) {
+function findImmediateWin(player) {
   for (let col = 0; col < COLS; col++) {
     const row = findAvailableRow(col);
     if (row === -1) continue;
-
     board[row][col] = player;
-    const wins = hasStraightFour(player);
+    const won = hasFourInRow(player);
     board[row][col] = null;
-
-    if (wins) return col;
+    if (won) return col;
   }
   return -1;
 }
 
-// Step 2: If no immediate win exists, find columns that block human horizontal/vertical 3-in-a-row threats.
-function findImmediateStraightBlocks(threatPlayer = HUMAN_PLAYER) {
-  const blockingCols = new Set();
-
-  for (const windowCoords of STRAIGHT_WINDOWS) {
-    let threatCount = 0;
-    let emptyCoord = null;
-    let blocked = false;
-
-    for (const [r, c] of windowCoords) {
-      const cell = board[r][c];
-      if (cell === threatPlayer) {
-        threatCount++;
-      } else if (cell === null) {
-        if (emptyCoord !== null) {
-          blocked = true;
-          break;
-        }
-        emptyCoord = [r, c];
-      } else {
-        blocked = true;
-        break;
-      }
-    }
-
-    if (!blocked && threatCount === 3 && emptyCoord) {
-      const [targetRow, targetCol] = emptyCoord;
-      if (findAvailableRow(targetCol) === targetRow) {
-        blockingCols.add(targetCol);
-      }
-    }
-  }
-
-  return [...blockingCols];
-}
-
-function scoreStraightWindow(windowCoords) {
+function scoreWindow(windowCoords) {
   let aiCount = 0;
   let humanCount = 0;
 
@@ -412,22 +425,34 @@ function scoreStraightWindow(windowCoords) {
   if (aiCount > 0 && humanCount > 0) return 0;
   if (aiCount === 4) return 100000;
   if (humanCount === 4) return -100000;
-  if (aiCount === 3) return 120;
-  if (aiCount === 2) return 15;
-  if (humanCount === 3) return -150;
-  if (humanCount === 2) return -18;
+  if (aiCount === 3) return 140;
+  if (aiCount === 2) return 18;
+  if (humanCount === 3) return -160;
+  if (humanCount === 2) return -20;
   return 0;
 }
 
-function evaluateStraightBoard(depth) {
-  if (hasStraightFour(AI_PLAYER)) return 100000 + depth * 1000;
-  if (hasStraightFour(HUMAN_PLAYER)) return -100000 - depth * 1000;
+function evaluateBoard(depth) {
+  if (hasFourInRow(AI_PLAYER)) return 100000 + depth * 1000;
+  if (hasFourInRow(HUMAN_PLAYER)) return -100000 - depth * 1000;
   if (isBoardFull()) return 0;
 
   let score = 0;
-  for (const windowCoords of STRAIGHT_WINDOWS) {
-    score += scoreStraightWindow(windowCoords);
+
+  // Center column control bonus
+  const centerCol = Math.floor(COLS / 2);
+  let centerAi = 0;
+  let centerHuman = 0;
+  for (let r = 0; r < ROWS; r++) {
+    if (board[r][centerCol] === AI_PLAYER) centerAi++;
+    else if (board[r][centerCol] === HUMAN_PLAYER) centerHuman++;
   }
+  score += (centerAi - centerHuman) * 12;
+
+  for (const windowCoords of ALL_FOUR_WINDOWS) {
+    score += scoreWindow(windowCoords);
+  }
+
   return score;
 }
 
@@ -436,13 +461,13 @@ function getOrderedAvailableColumns() {
   return order.filter((col) => findAvailableRow(col) !== -1);
 }
 
-function minimaxStraight(depth, alpha, beta, maximizingPlayer) {
-  const aiWon = hasStraightFour(AI_PLAYER);
-  const humanWon = hasStraightFour(HUMAN_PLAYER);
+function minimax(depth, alpha, beta, maximizingPlayer) {
+  const aiWon = hasFourInRow(AI_PLAYER);
+  const humanWon = hasFourInRow(HUMAN_PLAYER);
   const availableCols = getOrderedAvailableColumns();
 
   if (aiWon || humanWon || availableCols.length === 0 || depth === 0) {
-    return { score: evaluateStraightBoard(depth), col: -1 };
+    return { score: evaluateBoard(depth), col: -1 };
   }
 
   if (maximizingPlayer) {
@@ -452,7 +477,7 @@ function minimaxStraight(depth, alpha, beta, maximizingPlayer) {
     for (const col of availableCols) {
       const row = findAvailableRow(col);
       board[row][col] = AI_PLAYER;
-      const { score } = minimaxStraight(depth - 1, alpha, beta, false);
+      const { score } = minimax(depth - 1, alpha, beta, false);
       board[row][col] = null;
 
       if (score > bestScore) {
@@ -472,7 +497,7 @@ function minimaxStraight(depth, alpha, beta, maximizingPlayer) {
   for (const col of availableCols) {
     const row = findAvailableRow(col);
     board[row][col] = HUMAN_PLAYER;
-    const { score } = minimaxStraight(depth - 1, alpha, beta, true);
+    const { score } = minimax(depth - 1, alpha, beta, true);
     board[row][col] = null;
 
     if (score < bestScore) {
@@ -486,22 +511,21 @@ function minimaxStraight(depth, alpha, beta, maximizingPlayer) {
   return { score: bestScore, col: bestCol };
 }
 
-function pickStraightMinimaxMove() {
+function pickMinimaxMove() {
   const availableCols = getOrderedAvailableColumns();
   if (availableCols.length === 0) return -1;
 
-  // 1. Check for an immediate win first.
-  const winningCol = findImmediateStraightWin(AI_PLAYER);
-  if (winningCol !== -1) return winningCol;
+  // 1. Take an immediate win if available.
+  const winCol = findImmediateWin(AI_PLAYER);
+  if (winCol !== -1) return winCol;
 
-  // 2. If no win is available, block immediate human straight threats.
-  const blockingCols = findImmediateStraightBlocks(HUMAN_PLAYER).filter((col) =>
-    availableCols.includes(col)
-  );
-  if (blockingCols.length > 0) return blockingCols[0];
+  // 2. Block an immediate opponent win if available.
+  const blockCol = findImmediateWin(HUMAN_PLAYER);
+  if (blockCol !== -1) return blockCol;
 
-  // 3. Otherwise use straight-line minimax (diagonals excluded).
-  const { col } = minimaxStraight(MINIMAX_DEPTH, -Infinity, Infinity, true);
+  // 3. Full minimax with alpha-beta pruning across rows, columns, and diagonals.
+  const searchDepth = AI_LEVELS[aiLevelIndex]?.depth ?? 5;
+  const { col } = minimax(searchDepth, -Infinity, Infinity, true);
   return col !== -1 ? col : availableCols[0];
 }
 
@@ -516,11 +540,11 @@ function scheduleAiMoveIfNeeded() {
   aiTimeoutId = setTimeout(() => {
     aiTimeoutId = null;
     if (!isAiTurn()) return;
-    const aiCol = pickStraightMinimaxMove();
+    const aiCol = pickMinimaxMove();
     if (aiCol !== -1) {
       handleColumnClick(aiCol, { fromHuman: false });
     }
-  }, 380);
+  }, 340);
 }
 
 function handleColumnClick(col, { fromHuman = true } = {}) {
@@ -645,10 +669,16 @@ document.onkeydown = (event) => {
 };
 
 const capitalize = (value) => value[0].toUpperCase() + value.slice(1);
-const getPlayerName = (player) => (player === AI_PLAYER && aiEnabled ? "Yellow (AI)" : capitalize(player));
+const getPlayerName = (player) => {
+  if (player === AI_PLAYER && aiEnabled) {
+    return `Yellow (${AI_LEVELS[aiLevelIndex]?.label || "AI"})`;
+  }
+  return capitalize(player);
+};
 
 resetBtnEl.onclick = () => initGame({ alternateStarter: true });
 aiToggleBtnEl.onclick = toggleAiMode;
+aiLevelBtnEl.onclick = cycleAiLevel;
 soundToggleBtnEl.onclick = toggleSoundMode;
 resetScoreBtnEl.onclick = resetScores;
 
