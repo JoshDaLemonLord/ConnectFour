@@ -39,7 +39,7 @@
 
     <section class="scoreboard" aria-label="Scoreboard">
       <div class="score-box red-score">
-        <span class="score-label">Red</span>
+        <span id="red-label" class="score-label">Red</span>
         <strong id="red-wins" class="score-num">0</strong>
       </div>
       <div class="score-box draw-score">
@@ -50,6 +50,10 @@
         <span id="yellow-label" class="score-label">Yellow</span>
         <strong id="yellow-wins" class="score-num">0</strong>
       </div>
+      <div class="score-box streak-score">
+        <span id="streak-label" class="score-label">Streak</span>
+        <strong id="streak-num" class="score-num">0</strong>
+      </div>
     </section>
 
     <div id="column-controls" class="column-controls" aria-label="Drop token in column"></div>
@@ -57,8 +61,9 @@
     <div class="board-frame">
       <div class="board-inlay">
         <div id="board-container" class="board-container">
+          <div id="ghost-layer" class="ghost-layer" aria-hidden="true"></div>
           <div id="tokens-layer" class="tokens-layer"></div>
-          <svg class="grid-svg" viewBox="0 0 700 600" aria-label="Connect 4 Grid">
+          <svg id="grid-svg" class="grid-svg" viewBox="0 0 700 600" aria-label="Connect 4 Grid">
             <defs>
               <mask id="slot-holes">
                 <rect width="700" height="600" fill="white"></rect>
@@ -70,16 +75,19 @@
               </linearGradient>
             </defs>
             <rect width="700" height="600" rx="14" fill="url(#board-sheen)" mask="url(#slot-holes)"></rect>
+            <g id="win-line-layer"></g>
           </svg>
         </div>
       </div>
     </div>
 
-    <p class="hint">Tap a column arrow, tap the board, or press 1–7 · R: New Round · Z: Undo (AI)</p>
+    <p class="hint">1–7 or ←/→ + Enter to drop · R: New Round · Z: Undo · H: Hint</p>
 
     <footer class="bottom-bar">
       <button id="reset-btn" class="reset-btn" type="button" title="New Round (R)">New Round</button>
       <button id="undo-btn" class="toggle-btn is-hidden" type="button" title="Undo last move (Z)" hidden>Undo (Z)</button>
+      <button id="hint-btn" class="toggle-btn is-hidden" type="button" title="Show Minimax hint (H)" hidden>Hint (H)</button>
+      <button id="side-toggle-btn" class="toggle-btn is-hidden" type="button" title="Switch human side vs AI" hidden>Play: Red</button>
       <button id="ai-toggle-btn" class="toggle-btn" type="button" aria-pressed="false">AI: Off</button>
       <button id="ai-level-btn" class="toggle-btn" type="button" title="Cycle AI search depth">AI: Tactical</button>
       <button id="sound-toggle-btn" class="toggle-btn is-active-toggle" type="button" aria-pressed="true">Sound: On</button>
