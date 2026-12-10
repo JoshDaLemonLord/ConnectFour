@@ -466,24 +466,33 @@ h1 {
   color: var(--brass-bright);
 }
 
+.toggle-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.is-hidden {
+  display: none;
+}
+
 .reset-btn:hover,
 .secondary-btn:hover,
-.toggle-btn:hover {
+.toggle-btn:hover:not(:disabled) {
   filter: brightness(1.06);
 }
 
 .secondary-btn:hover,
-.toggle-btn:hover {
+.toggle-btn:hover:not(:disabled) {
   background: var(--parchment-card-strong);
 }
 
-.toggle-btn.is-active-toggle:hover {
+.toggle-btn.is-active-toggle:hover:not(:disabled) {
   background: var(--parchment-card-strong);
 }
 
 .reset-btn:active,
 .secondary-btn:active,
-.toggle-btn:active {
+.toggle-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
 

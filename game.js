@@ -3,7 +3,7 @@ const COLS = 7;
 const TOKEN_SCALE = 1.15;
 const AI_PLAYER = "yellow";
 const HUMAN_PLAYER = "red";
-const STORAGE_KEY = "connect4_parlor_state_v4";
+const STORAGE_KEY = "connect4_parlor_state_v5";
 const TOKEN_IMAGES = {
   red: "Images/Connect4Red.jpg",
   yellow: "Images/Connect4Blue.jpeg",
@@ -49,6 +49,7 @@ const boardEl = document.getElementById("board-container");
 const tokensLayerEl = document.getElementById("tokens-layer");
 const columnControlsEl = document.getElementById("column-controls");
 const resetBtnEl = document.getElementById("reset-btn");
+const undoBtnEl = document.getElementById("undo-btn");
 const aiToggleBtnEl = document.getElementById("ai-toggle-btn");
 const aiLevelBtnEl = document.getElementById("ai-level-btn");
 const soundToggleBtnEl = document.getElementById("sound-toggle-btn");
@@ -69,7 +70,7 @@ const highlightEl = document.createElement("div");
 highlightEl.className = "col-highlight";
 boardEl.prepend(highlightEl);
 
-let board, tokenElements, currentPlayer, startingPlayer, gameOver, winningCells;
+let board, tokenElements, moveHistory, currentPlayer, startingPlayer, gameOver, winningCells;
 let currentTheme = "parlor";
 let aiEnabled = false;
 let aiLevelIndex = 1;
@@ -164,6 +165,67 @@ function isAiTurn() {
   return aiEnabled && !gameOver && currentPlayer === AI_PLAYER;
 }
 
+function canUndoAiMove() {
+  return aiEnabled && Array.isArray(moveHistory) && moveHistory.some((m) => m.player === HUMAN_PLAYER);
+}
+
+function rebuildTokensFromBoard() {
+  tokensLayerEl.innerHTML = "";
+  tokenElements = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = board[r][c];
+      if (cell === "red" || cell === "yellow") {
+        placeTokenImage(r, c, cell, { animateDrop: false });
+      }
+    }
+  }
+}
+
+function undoLastHumanCycle() {
+  if (!canUndoAiMove()) return;
+  clearPendingAiMove();
+
+  // If the game just ended on a round result, revert that point before stepping back.
+  if (gameOver) {
+    if (winningCells.length >= 4) {
+      const [wRow, wCol] = winningCells[0];
+      const winner = board[wRow]?.[wCol];
+      if (winner === "red" || winner === "yellow") {
+        scores[winner] = Math.max(0, scores[winner] - 1);
+      }
+    } else if (board[0].every((cell) => cell !== null)) {
+      scores.draws = Math.max(0, scores.draws - 1);
+    }
+  }
+
+  // Pop moves until we remove the human's most recent move (and any AI move after it).
+  let removedHuman = false;
+  while (moveHistory.length > 0) {
+    const lastMove = moveHistory.pop();
+    board[lastMove.row][lastMove.col] = null;
+    if (lastMove.player === HUMAN_PLAYER) {
+      removedHuman = true;
+      break;
+    }
+  }
+
+  if (!removedHuman) return;
+
+  gameOver = false;
+  winningCells = [];
+  currentPlayer = HUMAN_PLAYER;
+
+  rebuildTokensFromBoard();
+  updateScores();
+  setStatus(`${getPlayerName(currentPlayer)}'s Turn`, currentPlayer);
+  syncToggleButtons();
+  refreshColumnButtons();
+  setHoveredColumn(null);
+  playUiClickSound(false);
+  saveGameState();
+}
+
 function buildBoardHoles() {
   const cellW = 700 / COLS;
   const cellH = 600 / ROWS;
@@ -182,6 +244,7 @@ function saveGameState() {
   try {
     const payload = {
       board,
+      moveHistory,
       currentPlayer,
       startingPlayer,
       gameOver,
@@ -207,7 +270,7 @@ function loadGameState() {
     if (!Array.isArray(saved.board) || saved.board.length !== ROWS || saved.board.some((row) => !Array.isArray(row) || row.length !== COLS)) return false;
 
     board = saved.board;
-    tokenElements = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    moveHistory = Array.isArray(saved.moveHistory) ? saved.moveHistory : [];
     startingPlayer = saved.startingPlayer === "yellow" ? "yellow" : "red";
     currentPlayer = saved.currentPlayer === "yellow" ? "yellow" : "red";
     gameOver = Boolean(saved.gameOver);
@@ -225,14 +288,7 @@ function loadGameState() {
       draws: Number(saved.scores?.draws) || 0,
     };
 
-    tokensLayerEl.innerHTML = "";
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const cell = board[r][c];
-        if (cell === "red" || cell === "yellow") placeTokenImage(r, c, cell, { animateDrop: false });
-      }
-    }
-
+    rebuildTokensFromBoard();
     syncToggleButtons();
     updateScores();
 
@@ -267,6 +323,7 @@ function initGame({ alternateStarter = false } = {}) {
 
   board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
   tokenElements = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  moveHistory = [];
   currentPlayer = startingPlayer;
   gameOver = false;
   winningCells = [];
@@ -284,10 +341,15 @@ function initGame({ alternateStarter = false } = {}) {
 function resetScores() {
   scores = { red: 0, yellow: 0, draws: 0 };
   updateScores();
+  playUiClickSound(false);
   saveGameState();
 }
 
 function syncToggleButtons() {
+  undoBtnEl.classList.toggle("is-hidden", !aiEnabled);
+  undoBtnEl.hidden = !aiEnabled;
+  undoBtnEl.disabled = !canUndoAiMove();
+
   aiToggleBtnEl.textContent = aiEnabled ? "AI: On" : "AI: Off";
   aiToggleBtnEl.setAttribute("aria-pressed", String(aiEnabled));
   aiToggleBtnEl.classList.toggle("is-active-toggle", aiEnabled);
@@ -603,6 +665,7 @@ function handleColumnClick(col, { fromHuman = true } = {}) {
 
   const movingPlayer = currentPlayer;
   board[row][col] = movingPlayer;
+  moveHistory.push({ row, col, player: movingPlayer });
   placeTokenImage(row, col, movingPlayer, { animateDrop: true });
   playDropSound(movingPlayer);
 
@@ -715,8 +778,23 @@ boardEl.onclick = (event) => {
 };
 
 document.onkeydown = (event) => {
+  const tag = event.target?.tagName;
+  if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA" || event.metaKey || event.ctrlKey || event.altKey) {
+    return;
+  }
+
   if (event.key >= "1" && event.key <= "7") {
     handleColumnClick(Number(event.key) - 1, { fromHuman: true });
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  if (key === "r") {
+    event.preventDefault();
+    initGame({ alternateStarter: true });
+  } else if (key === "z" && aiEnabled) {
+    event.preventDefault();
+    undoLastHumanCycle();
   }
 };
 
@@ -736,6 +814,7 @@ themeSelectEl.onchange = (event) => {
 };
 
 resetBtnEl.onclick = () => initGame({ alternateStarter: true });
+undoBtnEl.onclick = undoLastHumanCycle;
 aiToggleBtnEl.onclick = toggleAiMode;
 aiLevelBtnEl.onclick = cycleAiLevel;
 soundToggleBtnEl.onclick = toggleSoundMode;

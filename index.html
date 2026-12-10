@@ -75,14 +75,15 @@
       </div>
     </div>
 
-    <p class="hint">Tap a column arrow, tap the board, or press keys 1–7.</p>
+    <p class="hint">Tap a column arrow, tap the board, or press 1–7 · R: New Round · Z: Undo (AI)</p>
 
     <footer class="bottom-bar">
-      <button id="reset-btn" class="reset-btn" type="button">New Round</button>
+      <button id="reset-btn" class="reset-btn" type="button" title="New Round (R)">New Round</button>
+      <button id="undo-btn" class="toggle-btn is-hidden" type="button" title="Undo last move (Z)" hidden>Undo (Z)</button>
       <button id="ai-toggle-btn" class="toggle-btn" type="button" aria-pressed="false">AI: Off</button>
       <button id="ai-level-btn" class="toggle-btn" type="button" title="Cycle AI search depth">AI: Tactical</button>
       <button id="sound-toggle-btn" class="toggle-btn is-active-toggle" type="button" aria-pressed="true">Sound: On</button>
-      <button id="reset-score-btn" class="secondary-btn" type="button">Reset Scores</button>
+      <button id="reset-score-btn" class="secondary-btn" type="button">Reset Score</button>
     </footer>
   </main>
 
