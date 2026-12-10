@@ -3,6 +3,7 @@ const COLS = 7;
 const TOKEN_SCALE = 1.15;
 const AI_PLAYER = "yellow";
 const HUMAN_PLAYER = "red";
+const MINIMAX_DEPTH = 5;
 const STORAGE_KEY = "connect4_saved_state_v2";
 const TOKEN_IMAGES = {
   red: "Images/Connect4Red.jpg",
@@ -303,11 +304,10 @@ function highlightWinners(cells) {
   });
 }
 
-// Collects horizontal and vertical 4-cell windows only (diagonals intentionally ignored).
+// Horizontal and vertical 4-cell windows only (diagonals excluded from minimax evaluation).
 function getStraightWindows() {
   const windows = [];
 
-  // Horizontal windows
   for (let row = 0; row < ROWS; row++) {
     for (let startCol = 0; startCol <= COLS - 4; startCol++) {
       windows.push([
@@ -319,7 +319,6 @@ function getStraightWindows() {
     }
   }
 
-  // Vertical windows
   for (let startRow = 0; startRow <= ROWS - 4; startRow++) {
     for (let col = 0; col < COLS; col++) {
       windows.push([
@@ -334,91 +333,114 @@ function getStraightWindows() {
   return windows;
 }
 
-// Finds columns where playing immediately blocks a horizontal or vertical 3-in-a-row threat.
-function findStraightThreatBlocks(threatPlayer = HUMAN_PLAYER) {
-  const blockingCols = new Set();
-  const windows = getStraightWindows();
+const STRAIGHT_WINDOWS = getStraightWindows();
 
-  for (const windowCoords of windows) {
-    let threatCount = 0;
-    let emptyCoord = null;
-    let blocked = false;
-
-    for (const [r, c] of windowCoords) {
-      const cell = board[r][c];
-      if (cell === threatPlayer) {
-        threatCount++;
-      } else if (cell === null) {
-        if (emptyCoord !== null) {
-          blocked = true;
-          break;
-        }
-        emptyCoord = [r, c];
-      } else {
-        blocked = true;
-        break;
-      }
-    }
-
-    if (!blocked && threatCount === 3 && emptyCoord) {
-      const [targetRow, targetCol] = emptyCoord;
-      if (findAvailableRow(targetCol) === targetRow) {
-        blockingCols.add(targetCol);
-      }
-    }
-  }
-
-  return [...blockingCols];
-}
-
-// Checks if dropping in `col` completes a horizontal or vertical 4-in-a-row for `player`.
-function wouldCompleteStraightFour(col, player) {
-  const row = findAvailableRow(col);
-  if (row === -1) return false;
-
-  board[row][col] = player;
-  const windows = getStraightWindows();
-  let completesFour = false;
-
-  for (const windowCoords of windows) {
-    const touchesMove = windowCoords.some(([r, c]) => r === row && c === col);
-    if (!touchesMove) continue;
+function hasStraightFour(player) {
+  for (const windowCoords of STRAIGHT_WINDOWS) {
     if (windowCoords.every(([r, c]) => board[r][c] === player)) {
-      completesFour = true;
-      break;
+      return true;
     }
   }
-
-  board[row][col] = null;
-  return completesFour;
+  return false;
 }
 
-// Bot priorities:
-// 1. Block human horizontal & vertical 3-in-a-row threats (blind to diagonals).
-// 2. Make its own horizontal or vertical 4-in-a-row if available.
-// 3. Otherwise pick randomly among open columns.
-function pickBotMove() {
-  const availableCols = [];
-  for (let col = 0; col < COLS; col++) {
-    if (findAvailableRow(col) !== -1) availableCols.push(col);
+function isBoardFull() {
+  return board[0].every((cell) => cell !== null);
+}
+
+function scoreStraightWindow(windowCoords) {
+  let aiCount = 0;
+  let humanCount = 0;
+
+  for (const [r, c] of windowCoords) {
+    const cell = board[r][c];
+    if (cell === AI_PLAYER) aiCount++;
+    else if (cell === HUMAN_PLAYER) humanCount++;
   }
+
+  if (aiCount > 0 && humanCount > 0) return 0;
+  if (aiCount === 4) return 100000;
+  if (humanCount === 4) return -100000;
+  if (aiCount === 3) return 120;
+  if (aiCount === 2) return 15;
+  if (humanCount === 3) return -150;
+  if (humanCount === 2) return -18;
+  return 0;
+}
+
+function evaluateStraightBoard(depth) {
+  if (hasStraightFour(AI_PLAYER)) return 100000 + depth * 1000;
+  if (hasStraightFour(HUMAN_PLAYER)) return -100000 - depth * 1000;
+  if (isBoardFull()) return 0;
+
+  let score = 0;
+  for (const windowCoords of STRAIGHT_WINDOWS) {
+    score += scoreStraightWindow(windowCoords);
+  }
+  return score;
+}
+
+function getOrderedAvailableColumns() {
+  const order = [3, 2, 4, 1, 5, 0, 6];
+  return order.filter((col) => findAvailableRow(col) !== -1);
+}
+
+function minimaxStraight(depth, alpha, beta, maximizingPlayer) {
+  const aiWon = hasStraightFour(AI_PLAYER);
+  const humanWon = hasStraightFour(HUMAN_PLAYER);
+  const availableCols = getOrderedAvailableColumns();
+
+  if (aiWon || humanWon || availableCols.length === 0 || depth === 0) {
+    return { score: evaluateStraightBoard(depth), col: -1 };
+  }
+
+  if (maximizingPlayer) {
+    let bestScore = -Infinity;
+    let bestCol = availableCols[0];
+
+    for (const col of availableCols) {
+      const row = findAvailableRow(col);
+      board[row][col] = AI_PLAYER;
+      const { score } = minimaxStraight(depth - 1, alpha, beta, false);
+      board[row][col] = null;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestCol = col;
+      }
+      alpha = Math.max(alpha, bestScore);
+      if (alpha >= beta) break;
+    }
+
+    return { score: bestScore, col: bestCol };
+  }
+
+  let bestScore = Infinity;
+  let bestCol = availableCols[0];
+
+  for (const col of availableCols) {
+    const row = findAvailableRow(col);
+    board[row][col] = HUMAN_PLAYER;
+    const { score } = minimaxStraight(depth - 1, alpha, beta, true);
+    board[row][col] = null;
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestCol = col;
+    }
+    beta = Math.min(beta, bestScore);
+    if (alpha >= beta) break;
+  }
+
+  return { score: bestScore, col: bestCol };
+}
+
+function pickStraightMinimaxMove() {
+  const availableCols = getOrderedAvailableColumns();
   if (availableCols.length === 0) return -1;
 
-  const straightBlocks = findStraightThreatBlocks(HUMAN_PLAYER).filter((col) =>
-    availableCols.includes(col)
-  );
-  if (straightBlocks.length > 0) {
-    return straightBlocks[Math.floor(Math.random() * straightBlocks.length)];
-  }
-
-  const straightWinningMoves = availableCols.filter((col) =>
-    wouldCompleteStraightFour(col, AI_PLAYER)
-  );
-  if (straightWinningMoves.length > 0) {
-    return straightWinningMoves[Math.floor(Math.random() * straightWinningMoves.length)];
-  }
-
-  return availableCols[Math.floor(Math.random() * availableCols.length)];
+  const { col } = minimaxStraight(MINIMAX_DEPTH, -Infinity, Infinity, true);
+  return col !== -1 ? col : availableCols[0];
 }
 
 function scheduleAiMoveIfNeeded() {
@@ -432,7 +454,7 @@ function scheduleAiMoveIfNeeded() {
   aiTimeoutId = setTimeout(() => {
     aiTimeoutId = null;
     if (!isAiTurn()) return;
-    const aiCol = pickBotMove();
+    const aiCol = pickStraightMinimaxMove();
     if (aiCol !== -1) {
       handleColumnClick(aiCol, { fromHuman: false });
     }
