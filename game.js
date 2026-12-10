@@ -655,6 +655,11 @@ function placeTokenImage(row, col, player, { animateDrop = true } = {}) {
   img.style.left = `${(col * 100) / COLS}%`;
   img.style.top = `${(row * 100) / ROWS}%`;
 
+  img.onerror = () => {
+    img.removeAttribute("src");
+    img.classList.add(player === "red" ? "is-fallback-red" : "is-fallback-yellow");
+  };
+
   if (animateDrop) {
     img.style.transform = `translateY(-120%) scale(${TOKEN_SCALE})`;
     tokensLayerEl.appendChild(img);
