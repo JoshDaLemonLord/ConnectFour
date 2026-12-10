@@ -17,9 +17,23 @@
         <span class="edition-tag">Classical Parlor Edition</span>
         <h1>Connect 4</h1>
       </div>
-      <div class="turn-pill" aria-live="polite">
-        <span id="turn-dot" class="turn-dot is-red"></span>
-        <span id="status">Red's Turn</span>
+
+      <div class="header-controls">
+        <form id="theme-form" class="theme-form">
+          <label for="theme-select" class="theme-label">Theme</label>
+          <select id="theme-select" class="theme-select" aria-label="Choose game theme">
+            <option value="parlor">Parlor Mahogany</option>
+            <option value="arcade">Midnight Arcade</option>
+            <option value="billiards">Emerald Billiards</option>
+            <option value="velvet">Royal Velvet</option>
+            <option value="birch">Nordic Birch</option>
+          </select>
+        </form>
+
+        <div class="turn-pill" aria-live="polite">
+          <span id="turn-dot" class="turn-dot is-red"></span>
+          <span id="status">Red's Turn</span>
+        </div>
       </div>
     </header>
 
@@ -50,9 +64,9 @@
                 <rect width="700" height="600" fill="white"></rect>
               </mask>
               <linearGradient id="board-sheen" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#1e40af"></stop>
-                <stop offset="50%" stop-color="#1d4ed8"></stop>
-                <stop offset="100%" stop-color="#172554"></stop>
+                <stop id="sheen-stop-1" offset="0%" stop-color="#1e40af"></stop>
+                <stop id="sheen-stop-2" offset="50%" stop-color="#1d4ed8"></stop>
+                <stop id="sheen-stop-3" offset="100%" stop-color="#172554"></stop>
               </linearGradient>
             </defs>
             <rect width="700" height="600" rx="14" fill="url(#board-sheen)" mask="url(#slot-holes)"></rect>

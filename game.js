@@ -3,10 +3,38 @@ const COLS = 7;
 const TOKEN_SCALE = 1.15;
 const AI_PLAYER = "yellow";
 const HUMAN_PLAYER = "red";
-const STORAGE_KEY = "connect4_parlor_state_v3";
+const STORAGE_KEY = "connect4_parlor_state_v4";
 const TOKEN_IMAGES = {
   red: "Images/Connect4Red.jpg",
   yellow: "Images/Connect4Blue.jpeg",
+};
+
+const THEMES = {
+  parlor: {
+    label: "Parlor Mahogany",
+    sheen: ["#1e40af", "#1d4ed8", "#172554"],
+    metaColor: "#23140c",
+  },
+  arcade: {
+    label: "Midnight Arcade",
+    sheen: ["#0284c7", "#1d4ed8", "#0f172a"],
+    metaColor: "#0c1322",
+  },
+  billiards: {
+    label: "Emerald Billiards",
+    sheen: ["#047857", "#065f46", "#064e3b"],
+    metaColor: "#113325",
+  },
+  velvet: {
+    label: "Royal Velvet",
+    sheen: ["#831843", "#701a75", "#4a044e"],
+    metaColor: "#2f1023",
+  },
+  birch: {
+    label: "Nordic Birch",
+    sheen: ["#334155", "#1e293b", "#0f172a"],
+    metaColor: "#e6dfd3",
+  },
 };
 
 const AI_LEVELS = [
@@ -26,6 +54,12 @@ const aiLevelBtnEl = document.getElementById("ai-level-btn");
 const soundToggleBtnEl = document.getElementById("sound-toggle-btn");
 const resetScoreBtnEl = document.getElementById("reset-score-btn");
 const slotMaskEl = document.getElementById("slot-holes");
+const sheenStop1El = document.getElementById("sheen-stop-1");
+const sheenStop2El = document.getElementById("sheen-stop-2");
+const sheenStop3El = document.getElementById("sheen-stop-3");
+const themeFormEl = document.getElementById("theme-form");
+const themeSelectEl = document.getElementById("theme-select");
+const themeColorMetaEl = document.querySelector('meta[name="theme-color"]');
 const redWinsEl = document.getElementById("red-wins");
 const yellowWinsEl = document.getElementById("yellow-wins");
 const yellowLabelEl = document.getElementById("yellow-label");
@@ -36,12 +70,30 @@ highlightEl.className = "col-highlight";
 boardEl.prepend(highlightEl);
 
 let board, tokenElements, currentPlayer, startingPlayer, gameOver, winningCells;
+let currentTheme = "parlor";
 let aiEnabled = false;
-let aiLevelIndex = 1; // Default: Tactical (depth 5)
+let aiLevelIndex = 1;
 let soundEnabled = true;
 let aiTimeoutId = null;
 let audioCtx = null;
 let scores = { red: 0, yellow: 0, draws: 0 };
+
+function applyTheme(themeKey) {
+  const safeKey = Object.prototype.hasOwnProperty.call(THEMES, themeKey) ? themeKey : "parlor";
+  currentTheme = safeKey;
+  document.documentElement.setAttribute("data-theme", safeKey);
+  if (themeSelectEl) themeSelectEl.value = safeKey;
+
+  const palette = THEMES[safeKey];
+  if (sheenStop1El && sheenStop2El && sheenStop3El) {
+    sheenStop1El.setAttribute("stop-color", palette.sheen[0]);
+    sheenStop2El.setAttribute("stop-color", palette.sheen[1]);
+    sheenStop3El.setAttribute("stop-color", palette.sheen[2]);
+  }
+  if (themeColorMetaEl) {
+    themeColorMetaEl.setAttribute("content", palette.metaColor);
+  }
+}
 
 function getAudioContext() {
   if (!soundEnabled) return null;
@@ -134,6 +186,7 @@ function saveGameState() {
       startingPlayer,
       gameOver,
       winningCells,
+      theme: currentTheme,
       aiEnabled,
       aiLevelIndex,
       soundEnabled,
@@ -159,6 +212,7 @@ function loadGameState() {
     currentPlayer = saved.currentPlayer === "yellow" ? "yellow" : "red";
     gameOver = Boolean(saved.gameOver);
     winningCells = Array.isArray(saved.winningCells) ? saved.winningCells : [];
+    applyTheme(saved.theme || "parlor");
     aiEnabled = Boolean(saved.aiEnabled);
     aiLevelIndex =
       Number.isInteger(saved.aiLevelIndex) && saved.aiLevelIndex >= 0 && saved.aiLevelIndex < AI_LEVELS.length
@@ -205,6 +259,7 @@ function loadGameState() {
 
 function initGame({ alternateStarter = false } = {}) {
   clearPendingAiMove();
+  applyTheme(currentTheme);
   if (!startingPlayer) startingPlayer = "red";
   if (alternateStarter) {
     startingPlayer = startingPlayer === "red" ? "yellow" : "red";
@@ -334,7 +389,6 @@ function highlightWinners(cells) {
 function getAllFourWindows() {
   const windows = [];
 
-  // Horizontal
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col <= COLS - 4; col++) {
       windows.push([
@@ -346,7 +400,6 @@ function getAllFourWindows() {
     }
   }
 
-  // Vertical
   for (let row = 0; row <= ROWS - 4; row++) {
     for (let col = 0; col < COLS; col++) {
       windows.push([
@@ -358,7 +411,6 @@ function getAllFourWindows() {
     }
   }
 
-  // Diagonal down-right (\)
   for (let row = 0; row <= ROWS - 4; row++) {
     for (let col = 0; col <= COLS - 4; col++) {
       windows.push([
@@ -370,7 +422,6 @@ function getAllFourWindows() {
     }
   }
 
-  // Diagonal up-right (/)
   for (let row = 3; row < ROWS; row++) {
     for (let col = 0; col <= COLS - 4; col++) {
       windows.push([
@@ -439,7 +490,6 @@ function evaluateBoard(depth) {
 
   let score = 0;
 
-  // Center column control bonus
   const centerCol = Math.floor(COLS / 2);
   let centerAi = 0;
   let centerHuman = 0;
@@ -515,15 +565,12 @@ function pickMinimaxMove() {
   const availableCols = getOrderedAvailableColumns();
   if (availableCols.length === 0) return -1;
 
-  // 1. Take an immediate win if available.
   const winCol = findImmediateWin(AI_PLAYER);
   if (winCol !== -1) return winCol;
 
-  // 2. Block an immediate opponent win if available.
   const blockCol = findImmediateWin(HUMAN_PLAYER);
   if (blockCol !== -1) return blockCol;
 
-  // 3. Full minimax with alpha-beta pruning across rows, columns, and diagonals.
   const searchDepth = AI_LEVELS[aiLevelIndex]?.depth ?? 5;
   const { col } = minimax(searchDepth, -Infinity, Infinity, true);
   return col !== -1 ? col : availableCols[0];
@@ -674,6 +721,13 @@ const getPlayerName = (player) => {
     return `Yellow (${AI_LEVELS[aiLevelIndex]?.label || "AI"})`;
   }
   return capitalize(player);
+};
+
+themeFormEl.onsubmit = (event) => event.preventDefault();
+themeSelectEl.onchange = (event) => {
+  applyTheme(event.target.value);
+  playUiClickSound(true);
+  saveGameState();
 };
 
 resetBtnEl.onclick = () => initGame({ alternateStarter: true });
