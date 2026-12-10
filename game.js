@@ -2,6 +2,7 @@ const ROWS = 6;
 const COLS = 7;
 const TOKEN_SCALE = 1.15;
 const AI_PLAYER = "yellow";
+const HUMAN_PLAYER = "red";
 const STORAGE_KEY = "connect4_saved_state_v2";
 const TOKEN_IMAGES = {
   red: "Images/Connect4Red.jpg",
@@ -302,44 +303,67 @@ function highlightWinners(cells) {
   });
 }
 
-// Checks if "red" has 3-in-a-row horizontally with an immediately playable 4th spot.
-function findHorizontalThreatBlocks(threatPlayer = "red") {
-  const blockingCols = new Set();
+// Collects horizontal and vertical 4-cell windows only (diagonals intentionally ignored).
+function getStraightWindows() {
+  const windows = [];
 
+  // Horizontal windows
   for (let row = 0; row < ROWS; row++) {
     for (let startCol = 0; startCol <= COLS - 4; startCol++) {
-      const windowCoords = [
+      windows.push([
         [row, startCol],
         [row, startCol + 1],
         [row, startCol + 2],
         [row, startCol + 3],
-      ];
+      ]);
+    }
+  }
 
-      let threatCount = 0;
-      let emptyCoord = null;
-      let blockedByOther = false;
+  // Vertical windows
+  for (let startRow = 0; startRow <= ROWS - 4; startRow++) {
+    for (let col = 0; col < COLS; col++) {
+      windows.push([
+        [startRow, col],
+        [startRow + 1, col],
+        [startRow + 2, col],
+        [startRow + 3, col],
+      ]);
+    }
+  }
 
-      for (const [r, c] of windowCoords) {
-        const cell = board[r][c];
-        if (cell === threatPlayer) {
-          threatCount++;
-        } else if (cell === null) {
-          if (emptyCoord !== null) {
-            blockedByOther = true;
-            break;
-          }
-          emptyCoord = [r, c];
-        } else {
-          blockedByOther = true;
+  return windows;
+}
+
+// Finds columns where playing immediately blocks a horizontal or vertical 3-in-a-row threat.
+function findStraightThreatBlocks(threatPlayer = HUMAN_PLAYER) {
+  const blockingCols = new Set();
+  const windows = getStraightWindows();
+
+  for (const windowCoords of windows) {
+    let threatCount = 0;
+    let emptyCoord = null;
+    let blocked = false;
+
+    for (const [r, c] of windowCoords) {
+      const cell = board[r][c];
+      if (cell === threatPlayer) {
+        threatCount++;
+      } else if (cell === null) {
+        if (emptyCoord !== null) {
+          blocked = true;
           break;
         }
+        emptyCoord = [r, c];
+      } else {
+        blocked = true;
+        break;
       }
+    }
 
-      if (!blockedByOther && threatCount === 3 && emptyCoord) {
-        const [targetRow, targetCol] = emptyCoord;
-        if (findAvailableRow(targetCol) === targetRow) {
-          blockingCols.add(targetCol);
-        }
+    if (!blocked && threatCount === 3 && emptyCoord) {
+      const [targetRow, targetCol] = emptyCoord;
+      if (findAvailableRow(targetCol) === targetRow) {
+        blockingCols.add(targetCol);
       }
     }
   }
@@ -347,25 +371,54 @@ function findHorizontalThreatBlocks(threatPlayer = "red") {
   return [...blockingCols];
 }
 
-// Deliberately terrible AI overall, but specifically blocks horizontal 4-in-a-row threats.
-function pickTerribleAiMove() {
+// Checks if dropping in `col` completes a horizontal or vertical 4-in-a-row for `player`.
+function wouldCompleteStraightFour(col, player) {
+  const row = findAvailableRow(col);
+  if (row === -1) return false;
+
+  board[row][col] = player;
+  const windows = getStraightWindows();
+  let completesFour = false;
+
+  for (const windowCoords of windows) {
+    const touchesMove = windowCoords.some(([r, c]) => r === row && c === col);
+    if (!touchesMove) continue;
+    if (windowCoords.every(([r, c]) => board[r][c] === player)) {
+      completesFour = true;
+      break;
+    }
+  }
+
+  board[row][col] = null;
+  return completesFour;
+}
+
+// Bot priorities:
+// 1. Block human horizontal & vertical 3-in-a-row threats (blind to diagonals).
+// 2. Make its own horizontal or vertical 4-in-a-row if available.
+// 3. Otherwise pick randomly among open columns.
+function pickBotMove() {
   const availableCols = [];
   for (let col = 0; col < COLS; col++) {
     if (findAvailableRow(col) !== -1) availableCols.push(col);
   }
   if (availableCols.length === 0) return -1;
 
-  const horizontalBlocks = findHorizontalThreatBlocks("red").filter((col) =>
+  const straightBlocks = findStraightThreatBlocks(HUMAN_PLAYER).filter((col) =>
     availableCols.includes(col)
   );
-
-  if (horizontalBlocks.length > 0) {
-    const pickIndex = Math.floor(Math.random() * horizontalBlocks.length);
-    return horizontalBlocks[pickIndex];
+  if (straightBlocks.length > 0) {
+    return straightBlocks[Math.floor(Math.random() * straightBlocks.length)];
   }
 
-  const randomIndex = Math.floor(Math.random() * availableCols.length);
-  return availableCols[randomIndex];
+  const straightWinningMoves = availableCols.filter((col) =>
+    wouldCompleteStraightFour(col, AI_PLAYER)
+  );
+  if (straightWinningMoves.length > 0) {
+    return straightWinningMoves[Math.floor(Math.random() * straightWinningMoves.length)];
+  }
+
+  return availableCols[Math.floor(Math.random() * availableCols.length)];
 }
 
 function scheduleAiMoveIfNeeded() {
@@ -379,7 +432,7 @@ function scheduleAiMoveIfNeeded() {
   aiTimeoutId = setTimeout(() => {
     aiTimeoutId = null;
     if (!isAiTurn()) return;
-    const aiCol = pickTerribleAiMove();
+    const aiCol = pickBotMove();
     if (aiCol !== -1) {
       handleColumnClick(aiCol, { fromHuman: false });
     }
